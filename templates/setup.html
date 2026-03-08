@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dewy – Setup</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --border: #2a2d3a;
+      --text: #e8eaf0; --muted: #8890a8; --accent: #5b9bd5;
+      --green: #4caf7d; --red: #e05c5c; --radius: 12px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 36px 32px;
+      max-width: 520px; width: 100%;
+    }
+    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+    h1 span { color: var(--accent); }
+    p { color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
+    ol { padding-left: 1.4em; color: var(--muted); line-height: 1.8; margin-bottom: 20px; }
+    ol li { margin-bottom: 4px; }
+    code {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 4px; padding: 2px 6px; font-size: 0.85em; color: var(--text);
+    }
+    .btn {
+      display: inline-block; background: var(--accent); color: #fff;
+      text-decoration: none; padding: 12px 24px; border-radius: 8px;
+      font-weight: 600; font-size: 0.95rem; transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-secondary {
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      margin-left: 10px;
+    }
+    .success { color: var(--green); font-weight: 600; margin-bottom: 12px; }
+    .error   { color: var(--red);   font-weight: 600; margin-bottom: 12px; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>dew<span>y</span> setup</h1>
+
+    {% if error %}
+      <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if already_authed %}
+      <p class="success">✓ Already authorised.</p>
+      <p>Your tokens are saved. You can re-authorise below if you need to refresh access.</p>
+      <hr>
+    {% endif %}
+
+    <p>Dewy uses the <strong>Aqara Cloud API</strong> to read your sensor data.
+       You need a free developer account at
+       <a href="https://developer.aqara.com" target="_blank" style="color:var(--accent)">developer.aqara.com</a>.</p>
+
+    <ol>
+      <li>Register / sign in at <strong>developer.aqara.com</strong></li>
+      <li>Create an application → copy the <strong>App ID</strong>, <strong>App Key</strong>, and <strong>Key ID</strong></li>
+      <li>Add those values to your <code>.env</code> file and restart Dewy</li>
+      <li>Click <strong>Authorise with Aqara</strong> below to log in with your Aqara account</li>
+      <li>After approval you'll be redirected back here automatically</li>
+    </ol>
+
+    {% if auth_url %}
+      <a class="btn" href="{{ auth_url }}">Authorise with Aqara</a>
+    {% else %}
+      <p class="error">Could not generate auth URL – check your <code>.env</code> credentials.</p>
+    {% endif %}
+
+    {% if already_authed %}
+      <a class="btn btn-secondary" href="/">← Back to dashboard</a>
+    {% endif %}
+  </div>
+</body>
+</html>

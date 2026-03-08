@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dewy – Dew Point Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --text: #e8eaf0;
+      --muted: #8890a8;
+      --accent: #5b9bd5;
+      --green: #4caf7d;
+      --yellow: #e8b84b;
+      --red: #e05c5c;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+
+    header {
+      max-width: 1100px;
+      margin: 0 auto 28px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+    h1 span { color: var(--accent); }
+
+    #status {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    #grid {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transition: border-color 0.2s;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .sensor-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    .sensor-location {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .risk-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 20px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .risk-low    { background: rgba(76,175,125,0.15); color: var(--green); }
+    .risk-medium { background: rgba(232,184,75,0.15); color: var(--yellow); }
+    .risk-high   { background: rgba(224,92,92,0.15);  color: var(--red); }
+
+    .readings {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 4px;
+    }
+
+    .reading {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .reading-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .reading-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .reading-unit {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .reading-value.temp  { color: var(--accent); }
+    .reading-value.hum   { color: #7ecfb3; }
+    .reading-value.dp    { color: var(--text); }
+
+    .margin-bar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .margin-bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .margin-bar-track {
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .margin-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.4s ease;
+    }
+
+    #empty-state, #error-state {
+      max-width: 480px;
+      margin: 80px auto;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    #empty-state h2, #error-state h2 { color: var(--text); margin-bottom: 8px; }
+    #error-state p { color: var(--red); }
+
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>dew<span>y</span></h1>
+    <span id="status">Loading…</span>
+  </header>
+
+  <div id="grid"></div>
+  <div id="empty-state" hidden>
+    <h2>No sensors found</h2>
+    <p>No temperature &amp; humidity sensors were detected on your account.<br>
+       Make sure your sensors are paired with your Aqara hub and the hub is online.</p>
+  </div>
+  <div id="error-state" hidden>
+    <h2>Could not load sensors</h2>
+    <p id="error-msg"></p>
+    <p style="margin-top:12px">Check your credentials in <code>.env</code> or <a href="/setup">re-authorise</a>.</p>
+  </div>
+
+  <script>
+    const REFRESH_MS = 60_000;
+
+    function riskLevel(margin) {
+      if (margin < 2)  return { label: "Condensation risk", cls: "risk-high" };
+      if (margin < 5)  return { label: "Watch humidity",    cls: "risk-medium" };
+      return               { label: "Comfortable",          cls: "risk-low" };
+    }
+
+    function barColor(margin) {
+      if (margin < 2)  return "var(--red)";
+      if (margin < 5)  return "var(--yellow)";
+      return "var(--green)";
+    }
+
+    // Clamp margin to 0–20°C for bar width
+    function barWidth(margin) {
+      return Math.min(100, Math.max(0, (margin / 20) * 100)).toFixed(1) + "%";
+    }
+
+    function renderCard(s) {
+      const risk = riskLevel(s.margin_c);
+      const loc  = s.location ? `<div class="sensor-location">${esc(s.location)}</div>` : "";
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="sensor-name">${esc(s.name)}</div>
+              ${loc}
+            </div>
+            <span class="risk-badge ${risk.cls}">${risk.label}</span>
+          </div>
+
+          <div class="readings">
+            <div class="reading">
+              <div class="reading-label">Temp</div>
+              <div class="reading-value temp">${s.temp_c.toFixed(1)}</div>
+              <div class="reading-unit">°C</div>
+            </div>
+            <div class="reading">
+              <div class="reading-label">Humidity</div>
+              <div class="reading-value hum">${s.humidity.toFixed(1)}</div>
+              <div class="reading-unit">%</div>
+            </div>
+            <div class="reading">
+              <div class="reading-label">Dew Point</div>
+              <div class="reading-value dp">${s.dew_point_c.toFixed(1)}</div>
+              <div class="reading-unit">°C</div>
+            </div>
+          </div>
+
+          <div class="margin-bar-wrap">
+            <div class="margin-bar-label">
+              <span>Dew point margin</span>
+              <span>${s.margin_c.toFixed(1)} °C</span>
+            </div>
+            <div class="margin-bar-track">
+              <div class="margin-bar-fill"
+                   style="width:${barWidth(s.margin_c)};background:${barColor(s.margin_c)}">
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    async function refresh() {
+      const statusEl = document.getElementById("status");
+      const gridEl   = document.getElementById("grid");
+      const emptyEl  = document.getElementById("empty-state");
+      const errorEl  = document.getElementById("error-state");
+
+      try {
+        const res  = await fetch("/api/sensors");
+        const json = await res.json();
+
+        if (!res.ok || json.error) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+
+        const sensors = json.sensors || [];
+        errorEl.hidden = true;
+
+        if (sensors.length === 0) {
+          gridEl.innerHTML = "";
+          emptyEl.hidden = false;
+        } else {
+          emptyEl.hidden = true;
+          gridEl.innerHTML = sensors.map(renderCard).join("");
+        }
+
+        const now = new Date().toLocaleTimeString();
+        statusEl.textContent = `Updated ${now} · ${sensors.length} sensor${sensors.length !== 1 ? "s" : ""}`;
+      } catch (err) {
+        errorEl.hidden = false;
+        document.getElementById("error-msg").textContent = err.message;
+        statusEl.textContent = "Error – retrying in 60 s";
+      }
+    }
+
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  </script>
+</body>
+</html>
